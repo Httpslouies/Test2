@@ -219,7 +219,7 @@ const rotuloCurto=k=>{const[a,m]=k.split("-");return MESES[+m-1].slice(0,3)+" / 
 
 function semente(){
   const g=(nome,itens)=>({id:uid(),nome,itens:itens.map(i=>({id:uid(),nome:i[0],valor:i[1],cur:i[2]??null,tot:i[3]??null,pago:false}))});
-  return {atual:"2025-09",meses:{"2025-09":{salario:0,grupos:[
+  return {versao:2,atual:"2026-11",meses:{"2026-11":{salario:0,grupos:[
     g("Despesas fixas",[["Aluguel",650],["Internet",129],["Claro",39.92],["Carro",254.45]]),
     g("Cartão 01",[["Fatura",1036.09]]),
     g("Cartão 02",[["S25",282.13,12,12],["Edição",154.83,8,12],["Colchão",100,2,12],["Monitor",53.26,5,15],
@@ -231,6 +231,20 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||semente()}catch(e){S=semente()}
 if(!S||!S.meses||!S.meses[S.atual])S=semente();
 const salvar=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* os meses foram lançados com o nome errado: o que estava como Set/2025 é Nov/2026.
+   Desloca uma única vez todos os meses já salvos, mantendo a ordem entre eles. */
+function desloca(k,n){
+  const [a,m]=k.split("-").map(Number), t=a*12+(m-1)+n;
+  return `${Math.floor(t/12)}-${String(t%12+1).padStart(2,"0")}`;
+}
+if(!(S.versao>=2)){
+  const n=14; // Setembro/2025 -> Novembro/2026
+  const meses={};
+  for(const k of Object.keys(S.meses)) meses[desloca(k,n)]=S.meses[k];
+  S.meses=meses; S.atual=desloca(S.atual,n); S.versao=2;
+  salvar();
+}
 const mes=()=>S.meses[S.atual];
 
 /* ---- cálculos ---- */
