@@ -269,6 +269,7 @@ function render(){
   sb.className="v "+(t.sobrou<0?"neg":(mes().salario?"pos":""));
   $("#barra").style.width=(t.total?Math.min(100,t.pago/t.total*100):0)+"%";
   $("#resumoPago").textContent=`Pago ${brl(t.pago)} · ainda falta ${brl(t.falta)}`;
+  avisarWidget(t);
 
   $("#grupos").innerHTML=mes().grupos.map(g=>{
     const pagos=g.itens.filter(i=>i.pago).length;
@@ -388,6 +389,58 @@ function proximoMes(){
   }
   S.atual=chave;salvar();render();
 }
+/* ---- widget da tela inicial (só existe dentro do app Android) ---- */
+function avisarWidget(t){
+  try{
+    if(typeof AndroidApp==="undefined"||!AndroidApp.resumo)return;
+    AndroidApp.resumo(JSON.stringify({mes:rotuloCurto(S.atual),pago:t.pago,falta:t.falta,
+      total:t.total,sobrou:t.sobrou,temSalario:!!mes().salario}));
+  }catch(e){}
+}
+
+/* Aberto pelo "+" do widget: lança um gasto escolhendo a categoria, ou criando uma. */
+function novoGastoRapido(){
+  if(document.getElementById("rapido"))return;
+  const el=document.createElement("dialog"); el.id="rapido";
+  const ops=mes().grupos.map(g=>`<option value="${g.id}">${esc(g.nome)}</option>`).join("");
+  el.innerHTML=`<form method="dialog" class="sheet glass">
+    <h2 style="margin:0;font-family:var(--fd);font-size:1rem">Novo gasto em ${rotuloCurto(S.atual)}</h2>
+    <div class="field"><label for="q_cat">Categoria</label>
+      <select class="inp" id="q_cat">${ops}<option value="__nova">＋ Criar nova categoria</option></select></div>
+    <div class="field" id="q_novaWrap" hidden><label for="q_nova">Nome da nova categoria</label>
+      <input class="inp" id="q_nova" placeholder="Ex.: Mercado"></div>
+    <div class="field"><label for="q_nome">Descrição</label><input class="inp" id="q_nome" required></div>
+    <div class="field"><label for="q_valor">Valor (R$)</label>
+      <input class="inp" id="q_valor" inputmode="decimal" required placeholder="0,00"></div>
+    <div class="acts"><button value="n" formnovalidate>Cancelar</button>
+      <button value="s" class="btn-accent">Salvar</button></div>
+  </form>`;
+  document.body.appendChild(el);
+  const cat=el.querySelector("#q_cat"), wrap=el.querySelector("#q_novaWrap");
+  if(!mes().grupos.length)cat.value="__nova";
+  wrap.hidden=cat.value!=="__nova";
+  cat.addEventListener("change",()=>{wrap.hidden=cat.value!=="__nova";
+    if(!wrap.hidden)el.querySelector("#q_nova").focus()});
+  el.addEventListener("close",()=>{
+    if(el.returnValue==="s"){
+      let g;
+      if(cat.value==="__nova"){
+        g={id:uid(),nome:el.querySelector("#q_nova").value.trim()||"Nova categoria",itens:[]};
+        mes().grupos.push(g);
+      }else g=mes().grupos.find(x=>x.id===cat.value);
+      if(g){
+        g.itens.push({id:uid(),nome:el.querySelector("#q_nome").value.trim()||"Sem nome",
+          valor:num(el.querySelector("#q_valor").value),cur:null,tot:null,pago:false});
+        salvar();render();
+        toast("Gasto lançado em "+g.nome);
+      }
+    }
+    el.remove();
+  });
+  el.showModal(); el.querySelector("#q_nome").focus();
+}
+window.novoGastoRapido=novoGastoRapido;
+
 render();
 </script>
 </body>

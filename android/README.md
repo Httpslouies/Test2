@@ -41,3 +41,18 @@ qualquer ajuste feito apenas no iOS, por isso exige `--forcar`.
 
 O site é um PWA: no iPhone, abrir no Safari e usar Compartilhar → Adicionar à
 Tela de Início instala um ícone que abre em tela cheia e funciona sem internet.
+
+## Widget da tela inicial (4x2)
+
+`ContasWidget` mostra quanto já saiu no mês, quanto sobrou, uma barra de
+progresso e um "+" que abre o app direto na tela de novo gasto.
+
+O widget roda fora do WebView, então não enxerga o `localStorage` onde o app
+guarda tudo. A ponte é esta: `MainActivity.Ponte` é exposta à página como
+`AndroidApp`, a página chama `AndroidApp.resumo(...)` ao fim de cada `render()`
+com os números do mês, e isso grava em `SharedPreferences` e manda o widget se
+redesenhar. O widget só lê esse resumo — a fonte da verdade continua sendo o
+`localStorage` do app.
+
+Tocar no "+" abre a `MainActivity` com o extra `novo_gasto`, e ela chama
+`window.novoGastoRapido()` na página assim que o carregamento termina.
