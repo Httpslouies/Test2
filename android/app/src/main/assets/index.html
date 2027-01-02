@@ -130,6 +130,11 @@ li.item:first-child{border-top:0}
 :root[data-theme="dark"] .btn-pagar{color:#06281c}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn-pagar{color:#06281c}}
 .btn-pagar[disabled]{background:transparent;border:1px solid var(--good);color:var(--good);cursor:default}
+.backup{display:flex;gap:10px}
+.backup button{flex:1;padding:10px;font-size:.85rem;color:var(--muted)}
+.bktxt{width:100%;min-height:150px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:.72rem;line-height:1.35;background:var(--glass-2);color:var(--fg);
+  border:1px solid var(--stroke-soft);border-radius:12px;padding:10px}
 .btn-fechar{padding:12px;background:var(--good);border-color:transparent;color:#fff;font-weight:600}
 .btn-fechar:hover{background:var(--good);filter:brightness(1.07)}
 :root[data-theme="dark"] .btn-fechar{color:#06281c}
@@ -188,6 +193,10 @@ footer{text-align:center;font-size:.72rem;color:var(--muted)}
 
   <button class="glass" id="novoGrupo" style="padding:12px">＋ Nova categoria</button>
   <button class="glass btn-fechar" id="pagarTudo">Pagar tudo e abrir o próximo mês</button>
+  <div class="backup">
+    <button class="glass" id="btExportar">Fazer backup</button>
+    <button class="glass" id="btImportar">Restaurar backup</button>
+  </div>
 
   <footer>Os dados ficam salvos neste aparelho, no navegador.</footer>
 </div>
@@ -389,6 +398,48 @@ function proximoMes(){
   }
   S.atual=chave;salvar();render();
 }
+/* ---- backup: o app guarda tudo só neste aparelho, então dá para copiar e restaurar ---- */
+function folha(titulo,corpo,okTexto){
+  const el=document.createElement("dialog");
+  el.innerHTML=`<form method="dialog" class="sheet glass">
+    <h2 style="margin:0;font-family:var(--fd);font-size:1rem">${titulo}</h2>
+    ${corpo}
+    <div class="acts"><button value="n">Fechar</button>
+      ${okTexto?`<button value="s" class="btn-accent">${okTexto}</button>`:""}</div></form>`;
+  document.body.appendChild(el); el.showModal(); return el;
+}
+$("#btExportar").addEventListener("click",()=>{
+  const texto=JSON.stringify(S);
+  const el=folha("Backup dos seus dados",
+    `<div class="hint">Guarde este texto onde quiser (e-mail, bloco de notas). Ele restaura tudo em qualquer aparelho.</div>
+     <textarea class="bktxt" id="bk_saida" readonly></textarea>`,"Copiar");
+  const ta=el.querySelector("#bk_saida"); ta.value=texto;
+  el.querySelector('button[value="s"]').addEventListener("click",ev=>{
+    ev.preventDefault();
+    try{ta.select();ta.setSelectionRange(0,texto.length);}catch(e){}
+    const pronto=()=>{toast("Backup copiado");el.close();el.remove()};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(texto).then(pronto).catch(()=>{try{document.execCommand("copy");pronto()}catch(e){toast("Selecione o texto e copie na mão")}});
+    else {try{document.execCommand("copy");pronto()}catch(e){toast("Selecione o texto e copie na mão")}}
+  });
+  el.addEventListener("close",()=>el.remove());
+});
+$("#btImportar").addEventListener("click",()=>{
+  const el=folha("Restaurar backup",
+    `<div class="hint">Cole aqui o texto do backup. Isto substitui os dados que estão no aparelho agora.</div>
+     <textarea class="bktxt" id="bk_entrada" placeholder='{"versao":2,...}'></textarea>`,"Restaurar");
+  el.addEventListener("close",()=>{
+    if(el.returnValue==="s"){
+      try{
+        const d=JSON.parse(el.querySelector("#bk_entrada").value.trim());
+        if(!d||typeof d!=="object"||!d.meses||!d.atual||!d.meses[d.atual])throw 0;
+        S=d; S.versao=2; salvar(); render(); toast("Backup restaurado");
+      }catch(e){toast("Não consegui ler esse backup")}
+    }
+    el.remove();
+  });
+});
+
 /* ---- widget da tela inicial (só existe dentro do app Android) ---- */
 function avisarWidget(t){
   try{

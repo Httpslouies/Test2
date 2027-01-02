@@ -5,3 +5,7 @@ android/app/build/
 android/local.properties
 *.iml
 .idea/
+
+# chave de assinatura: nunca no repositório
+*.jks
+*.keystore

@@ -56,3 +56,24 @@ redesenhar. O widget só lê esse resumo — a fonte da verdade continua sendo o
 
 Tocar no "+" abre a `MainActivity` com o extra `novo_gasto`, e ela chama
 `window.novoGastoRapido()` na página assim que o carregamento termina.
+
+## Assinatura
+
+O APK é assinado com uma chave própria do app, guardada **fora** do
+repositório. Sem ela, um APK novo não atualiza o que está instalado: o Android
+recusa com "App não instalado", porque a assinatura mudou.
+
+```sh
+export CONTAS_KEYSTORE=/caminho/para/contas-chave.jks
+export CONTAS_SENHA=...
+cd android && gradle assembleDebug
+```
+
+Sem essas variáveis o build usa a chave de debug da máquina, que muda de
+ambiente para ambiente — serve para testar, não para atualizar o celular.
+
+## Backup
+
+O app guarda tudo só no aparelho. "Fazer backup" copia um texto com todos os
+meses; "Restaurar backup" cola esse texto de volta. É o que salva os dados
+antes de desinstalar ou trocar de celular.
