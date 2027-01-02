@@ -16,8 +16,8 @@ import java.text.NumberFormat;
 import java.util.Locale;
 
 /**
- * Widget 4x2 da tela inicial: quanto já saiu no mês, quanto sobrou, uma barra
- * de progresso e o "+" para lançar um gasto.
+ * Widget 4x2 da tela inicial: o total de despesas do mês, quanto sobrou, uma
+ * barra com a parte já paga e o "+" para lançar um gasto.
  *
  * Os números vêm do próprio app: a página grava um resumo em SharedPreferences
  * pela ponte "AndroidApp" (ver MainActivity) sempre que algo muda, e então
@@ -51,25 +51,23 @@ public class ContasWidget extends AppWidgetProvider {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String json = p.getString(CHAVE_RESUMO, null);
 
-        if (json != null) {
+        if (json == null) {
+            v.setTextViewText(R.id.mes, "ABRA O APP UMA VEZ");
+        } else {
             try {
                 JSONObject o = new JSONObject(json);
                 double pago = o.optDouble("pago", 0);
-                double falta = o.optDouble("falta", 0);
                 double total = o.optDouble("total", 0);
                 double sobrou = o.optDouble("sobrou", 0);
                 boolean temSalario = o.optBoolean("temSalario", false);
 
                 v.setTextViewText(R.id.mes, o.optString("mes", "CONTAS DO MÊS").toUpperCase(brasil()));
-                v.setTextViewText(R.id.gastei, reais(pago));
+                v.setTextViewText(R.id.gastei, reais(total));
                 v.setTextViewText(R.id.sobrou, temSalario ? reais(sobrou) : "—");
                 v.setTextColor(R.id.sobrou, !temSalario ? 0xFFE8ECF8 : (sobrou < 0 ? 0xFFFF8098 : 0xFF4FD3A0));
                 v.setProgressBar(R.id.barra, 100, total > 0 ? (int) Math.round(pago / total * 100) : 0, false);
-                v.setTextViewText(R.id.falta, falta > 0.004
-                        ? "ainda falta " + reais(falta)
-                        : (total > 0 ? "tudo pago neste mês" : "nenhum gasto lançado"));
             } catch (Exception e) {
-                v.setTextViewText(R.id.falta, "Abra o app para atualizar os valores");
+                v.setTextViewText(R.id.mes, "ABRA O APP PARA ATUALIZAR");
             }
         }
 
