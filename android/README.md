@@ -27,14 +27,17 @@ compile de novo.
 
 ## Versão web (iPhone e qualquer navegador)
 
-`docs/` é o site publicado pelo GitHub Pages, montado por `gerar-site.sh` a
-partir do mesmo `index.html` que vai dentro do APK — então as três versões
-(artifact, APK e site) ficam iguais.
+`docs/` é o site publicado pelo GitHub Pages. Ele tem o **seu próprio**
+`index.html`: as versões iOS e Android são independentes e evoluem separadas
+(veja o `CLAUDE.md` na raiz).
 
 ```sh
-./android/gerar-asset.sh <pagina.html>   # atualiza o HTML do app
-./gerar-site.sh                          # copia para docs/ com manifest, ícone e service worker
+./android/gerar-asset.sh <pagina.html>   # atualiza só o HTML dentro do APK
+./gerar-site.sh --forcar                 # sobrescreve a versão iOS com a Android
 ```
+
+O segundo comando existe só para igualar as duas de propósito; ele apaga
+qualquer ajuste feito apenas no iOS, por isso exige `--forcar`.
 
 O site é um PWA: no iPhone, abrir no Safari e usar Compartilhar → Adicionar à
 Tela de Início instala um ícone que abre em tela cheia e funciona sem internet.
