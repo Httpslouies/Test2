@@ -209,7 +209,7 @@ footer{text-align:center;font-size:.72rem;color:var(--muted)}
     <div class="field"><label for="f_cur">Parcela atual</label><input class="inp" id="f_cur" inputmode="numeric" placeholder="—"></div>
     <div class="field"><label for="f_tot">De quantas</label><input class="inp" id="f_tot" inputmode="numeric" placeholder="—"></div>
   </div>
-  <div class="hint">Deixe as parcelas em branco para gastos sem parcelamento. Ao criar o próximo mês, cada parcela avança sozinha e as que terminaram saem da lista.</div>
+  <div class="hint">Deixe as parcelas em branco para uma compra única. Ao trocar de mês, cada parcela avança sozinha, as que terminaram saem da lista e as compras únicas não são repetidas — só as Despesas fixas voltam todo mês.</div>
   <div class="acts">
     <button value="cancel" type="submit" formnovalidate>Cancelar</button>
     <button value="ok" class="btn-accent" id="okBtn">Salvar</button>
@@ -227,19 +227,30 @@ const rotulo=k=>{const[a,m]=k.split("-");return MESES[+m-1]+" / "+a};
 const rotuloCurto=k=>{const[a,m]=k.split("-");return MESES[+m-1].slice(0,3)+" / "+a};
 
 function semente(){
-  const g=(nome,itens)=>({id:uid(),nome,itens:itens.map(i=>({id:uid(),nome:i[0],valor:i[1],cur:i[2]??null,tot:i[3]??null,pago:false}))});
-  return {versao:2,atual:"2026-11",meses:{"2026-11":{salario:0,grupos:[
-    g("Despesas fixas",[["Aluguel",650],["Internet",129],["Claro",39.92],["Carro",254.45]]),
-    g("Cartão 01",[["Fatura",1036.09]]),
-    g("Cartão 02",[["S25",282.13,12,12],["Edição",154.83,8,12],["Colchão",100,2,12],["Monitor",53.26,5,15],
-      ["Fonte",33.11,13,18],["Oficial F",32.91,5,5],["Shein A",11.07,5,6],["Shein B",26.12,6,6],
-      ["Escova",24.36,5,8],["Farmácia",100],["iFood",100]])
+  const g=(nome,itens,fixa)=>({id:uid(),nome,fixa:!!fixa,
+    itens:itens.map(i=>({id:uid(),nome:i[0],valor:i[1],cur:i[2]??null,tot:i[3]??null,pago:false}))});
+  return {versao:2,atual:"2026-01",meses:{"2026-01":{salario:2700,grupos:[
+    g("Despesas fixas",[["Aluguel",650],["Internet",120],["Claro",39.92],["Carro",254.45]],true),
+    g("BB",[["Fatura",821.41]]),
+    g("Cartão 02",[["Edição",154.83,10,12],["Colchão",100,6,12],["Monitor",53.26,7,15],
+      ["Fonte",33.11,15,18],["Escova",24.36,8,8],["Ar condicionado",130,2,10],
+      ["Presenta da Malu",68,2,2]])
   ]}}};
 }
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||semente()}catch(e){S=semente()}
 if(!S||!S.meses||!S.meses[S.atual])S=semente();
 const salvar=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* "Despesas fixas" é categoria padrão: repete todo mês e não pode ser excluída.
+   Em dados salvos antes dessa regra, marca pelo nome. */
+for(const k of Object.keys(S.meses||{})){
+  const gs=S.meses[k].grupos||[];
+  if(!gs.some(g=>g.fixa)){
+    const f=gs.find(g=>/despesas\s+fixas/i.test(g.nome||""));
+    if(f)f.fixa=true;
+  }
+}
 
 /* os meses foram lançados com o nome errado: o que estava como Set/2025 é Nov/2026.
    Desloca uma única vez todos os meses já salvos, mantendo a ordem entre eles. */
@@ -296,13 +307,14 @@ function render(){
     return `<section class="glass group" data-g="${g.id}">
       <div class="ghead">
         <span class="nome"><h2>${esc(g.nome)}</h2>
-          <button class="icon" data-act="rename" title="Renomear categoria" aria-label="Renomear ${esc(g.nome)}">✎</button></span>
+          <button class="icon" data-act="rename" title="Renomear categoria" aria-label="Renomear ${esc(g.nome)}">✎</button>
+          ${g.fixa?`<span class="tag">padrão</span>`:""}</span>
         <span class="gtot">${brl(totalGrupo(g))}</span>
         <span class="gsub">${pagos} de ${g.itens.length} pagos</span></div>
       <ul>${itens}</ul>
       <div class="gfoot">
         <button data-act="add">＋ Gasto</button>
-        <button data-act="delgrupo" class="muted">Excluir categoria</button>
+        ${g.fixa?"":`<button data-act="delgrupo" class="muted">Excluir categoria</button>`}
         <button data-act="pagartudo" class="btn-pagar"${g.itens.length&&pagos===g.itens.length?" disabled":""}>${g.itens.length&&pagos===g.itens.length?"✓ Pago":"Pagar"}</button>
       </div></section>`}).join("");
 }
@@ -341,7 +353,9 @@ $("#grupos").addEventListener("click",async e=>{
   else if(a==="pagartudo"){g.itens.forEach(i=>i.pago=true)}
   else if(a==="add"){return abrirItem(g.id,null)}
   else if(a==="rename"){const n=await renomear(g.nome); if(n===null)return; g.nome=n||g.nome}
-  else if(a==="delgrupo"){if(!await confirmar(`Excluir a categoria "${g.nome}" e tudo dentro dela?`))return; S.meses[S.atual].grupos=mes().grupos.filter(x=>x.id!==g.id)}
+  else if(a==="delgrupo"){
+    if(g.fixa){toast("Despesas fixas é a categoria padrão e não pode ser excluída");return}
+    if(!await confirmar(`Excluir a categoria "${g.nome}" e tudo dentro dela?`))return; S.meses[S.atual].grupos=mes().grupos.filter(x=>x.id!==g.id)}
   salvar();render();
 });
 
@@ -392,8 +406,8 @@ function proximoMes(){
   const nm=m===12?1:m+1, na=m===12?a+1:a;
   const chave=`${na}-${String(nm).padStart(2,"0")}`;
   if(!S.meses[chave]){
-    S.meses[chave]={salario:mes().salario,grupos:mes().grupos.map(g=>({id:uid(),nome:g.nome,
-      itens:g.itens.filter(i=>!(i.tot&&i.cur>=i.tot)).map(i=>({id:uid(),nome:i.nome,valor:i.valor,
+    S.meses[chave]={salario:mes().salario,grupos:mes().grupos.map(g=>({id:uid(),nome:g.nome,fixa:!!g.fixa,
+      itens:g.itens.filter(i=>i.tot?i.cur<i.tot:!!g.fixa).map(i=>({id:uid(),nome:i.nome,valor:i.valor,
         cur:i.tot?(i.cur||0)+1:null,tot:i.tot||null,pago:false}))}))};
   }
   S.atual=chave;salvar();render();
