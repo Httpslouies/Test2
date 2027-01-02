@@ -130,6 +130,11 @@ li.item:first-child{border-top:0}
 :root[data-theme="dark"] .btn-pagar{color:#06281c}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn-pagar{color:#06281c}}
 .btn-pagar[disabled]{background:transparent;border:1px solid var(--good);color:var(--good);cursor:default}
+.backup{display:flex;gap:10px}
+.backup button{flex:1;padding:10px;font-size:.85rem;color:var(--muted)}
+.bktxt{width:100%;min-height:150px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:.72rem;line-height:1.35;background:var(--glass-2);color:var(--fg);
+  border:1px solid var(--stroke-soft);border-radius:12px;padding:10px}
 .btn-fechar{padding:12px;background:var(--good);border-color:transparent;color:#fff;font-weight:600}
 .btn-fechar:hover{background:var(--good);filter:brightness(1.07)}
 :root[data-theme="dark"] .btn-fechar{color:#06281c}
@@ -188,6 +193,10 @@ footer{text-align:center;font-size:.72rem;color:var(--muted)}
 
   <button class="glass" id="novoGrupo" style="padding:12px">＋ Nova categoria</button>
   <button class="glass btn-fechar" id="pagarTudo">Pagar tudo e abrir o próximo mês</button>
+  <div class="backup">
+    <button class="glass" id="btExportar">Fazer backup</button>
+    <button class="glass" id="btImportar">Restaurar backup</button>
+  </div>
 
   <footer>Os dados ficam salvos neste aparelho, no navegador.</footer>
 </div>
@@ -200,7 +209,7 @@ footer{text-align:center;font-size:.72rem;color:var(--muted)}
     <div class="field"><label for="f_cur">Parcela atual</label><input class="inp" id="f_cur" inputmode="numeric" placeholder="—"></div>
     <div class="field"><label for="f_tot">De quantas</label><input class="inp" id="f_tot" inputmode="numeric" placeholder="—"></div>
   </div>
-  <div class="hint">Deixe as parcelas em branco para gastos sem parcelamento. Ao criar o próximo mês, cada parcela avança sozinha e as que terminaram saem da lista.</div>
+  <div class="hint">Deixe as parcelas em branco para uma compra única. Ao trocar de mês, cada parcela avança sozinha, as que terminaram saem da lista e as compras únicas não são repetidas — só as Despesas fixas voltam todo mês.</div>
   <div class="acts">
     <button value="cancel" type="submit" formnovalidate>Cancelar</button>
     <button value="ok" class="btn-accent" id="okBtn">Salvar</button>
@@ -218,19 +227,30 @@ const rotulo=k=>{const[a,m]=k.split("-");return MESES[+m-1]+" / "+a};
 const rotuloCurto=k=>{const[a,m]=k.split("-");return MESES[+m-1].slice(0,3)+" / "+a};
 
 function semente(){
-  const g=(nome,itens)=>({id:uid(),nome,itens:itens.map(i=>({id:uid(),nome:i[0],valor:i[1],cur:i[2]??null,tot:i[3]??null,pago:false}))});
-  return {versao:2,atual:"2026-11",meses:{"2026-11":{salario:0,grupos:[
-    g("Despesas fixas",[["Aluguel",650],["Internet",129],["Claro",39.92],["Carro",254.45]]),
-    g("Cartão 01",[["Fatura",1036.09]]),
-    g("Cartão 02",[["S25",282.13,12,12],["Edição",154.83,8,12],["Colchão",100,2,12],["Monitor",53.26,5,15],
-      ["Fonte",33.11,13,18],["Oficial F",32.91,5,5],["Shein A",11.07,5,6],["Shein B",26.12,6,6],
-      ["Escova",24.36,5,8],["Farmácia",100],["iFood",100]])
+  const g=(nome,itens,fixa)=>({id:uid(),nome,fixa:!!fixa,
+    itens:itens.map(i=>({id:uid(),nome:i[0],valor:i[1],cur:i[2]??null,tot:i[3]??null,pago:false}))});
+  return {versao:2,atual:"2026-01",meses:{"2026-01":{salario:2700,grupos:[
+    g("Despesas fixas",[["Aluguel",650],["Internet",120],["Claro",39.92],["Carro",254.45]],true),
+    g("BB",[["Fatura",821.41]]),
+    g("Cartão 02",[["Edição",154.83,10,12],["Colchão",100,6,12],["Monitor",53.26,7,15],
+      ["Fonte",33.11,15,18],["Escova",24.36,8,8],["Ar condicionado",130,2,10],
+      ["Presenta da Malu",68,2,2]])
   ]}}};
 }
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||semente()}catch(e){S=semente()}
 if(!S||!S.meses||!S.meses[S.atual])S=semente();
 const salvar=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* "Despesas fixas" é categoria padrão: repete todo mês e não pode ser excluída.
+   Em dados salvos antes dessa regra, marca pelo nome. */
+for(const k of Object.keys(S.meses||{})){
+  const gs=S.meses[k].grupos||[];
+  if(!gs.some(g=>g.fixa)){
+    const f=gs.find(g=>/despesas\s+fixas/i.test(g.nome||""));
+    if(f)f.fixa=true;
+  }
+}
 
 /* os meses foram lançados com o nome errado: o que estava como Set/2025 é Nov/2026.
    Desloca uma única vez todos os meses já salvos, mantendo a ordem entre eles. */
@@ -269,6 +289,7 @@ function render(){
   sb.className="v "+(t.sobrou<0?"neg":(mes().salario?"pos":""));
   $("#barra").style.width=(t.total?Math.min(100,t.pago/t.total*100):0)+"%";
   $("#resumoPago").textContent=`Pago ${brl(t.pago)} · ainda falta ${brl(t.falta)}`;
+  avisarWidget(t);
 
   $("#grupos").innerHTML=mes().grupos.map(g=>{
     const pagos=g.itens.filter(i=>i.pago).length;
@@ -286,13 +307,14 @@ function render(){
     return `<section class="glass group" data-g="${g.id}">
       <div class="ghead">
         <span class="nome"><h2>${esc(g.nome)}</h2>
-          <button class="icon" data-act="rename" title="Renomear categoria" aria-label="Renomear ${esc(g.nome)}">✎</button></span>
+          <button class="icon" data-act="rename" title="Renomear categoria" aria-label="Renomear ${esc(g.nome)}">✎</button>
+          ${g.fixa?`<span class="tag">padrão</span>`:""}</span>
         <span class="gtot">${brl(totalGrupo(g))}</span>
         <span class="gsub">${pagos} de ${g.itens.length} pagos</span></div>
       <ul>${itens}</ul>
       <div class="gfoot">
         <button data-act="add">＋ Gasto</button>
-        <button data-act="delgrupo" class="muted">Excluir categoria</button>
+        ${g.fixa?"":`<button data-act="delgrupo" class="muted">Excluir categoria</button>`}
         <button data-act="pagartudo" class="btn-pagar"${g.itens.length&&pagos===g.itens.length?" disabled":""}>${g.itens.length&&pagos===g.itens.length?"✓ Pago":"Pagar"}</button>
       </div></section>`}).join("");
 }
@@ -331,7 +353,9 @@ $("#grupos").addEventListener("click",async e=>{
   else if(a==="pagartudo"){g.itens.forEach(i=>i.pago=true)}
   else if(a==="add"){return abrirItem(g.id,null)}
   else if(a==="rename"){const n=await renomear(g.nome); if(n===null)return; g.nome=n||g.nome}
-  else if(a==="delgrupo"){if(!await confirmar(`Excluir a categoria "${g.nome}" e tudo dentro dela?`))return; S.meses[S.atual].grupos=mes().grupos.filter(x=>x.id!==g.id)}
+  else if(a==="delgrupo"){
+    if(g.fixa){toast("Despesas fixas é a categoria padrão e não pode ser excluída");return}
+    if(!await confirmar(`Excluir a categoria "${g.nome}" e tudo dentro dela?`))return; S.meses[S.atual].grupos=mes().grupos.filter(x=>x.id!==g.id)}
   salvar();render();
 });
 
@@ -382,12 +406,106 @@ function proximoMes(){
   const nm=m===12?1:m+1, na=m===12?a+1:a;
   const chave=`${na}-${String(nm).padStart(2,"0")}`;
   if(!S.meses[chave]){
-    S.meses[chave]={salario:mes().salario,grupos:mes().grupos.map(g=>({id:uid(),nome:g.nome,
-      itens:g.itens.filter(i=>!(i.tot&&i.cur>=i.tot)).map(i=>({id:uid(),nome:i.nome,valor:i.valor,
+    S.meses[chave]={salario:mes().salario,grupos:mes().grupos.map(g=>({id:uid(),nome:g.nome,fixa:!!g.fixa,
+      itens:g.itens.filter(i=>i.tot?i.cur<i.tot:!!g.fixa).map(i=>({id:uid(),nome:i.nome,valor:i.valor,
         cur:i.tot?(i.cur||0)+1:null,tot:i.tot||null,pago:false}))}))};
   }
   S.atual=chave;salvar();render();
 }
+/* ---- backup: o app guarda tudo só neste aparelho, então dá para copiar e restaurar ---- */
+function folha(titulo,corpo,okTexto){
+  const el=document.createElement("dialog");
+  el.innerHTML=`<form method="dialog" class="sheet glass">
+    <h2 style="margin:0;font-family:var(--fd);font-size:1rem">${titulo}</h2>
+    ${corpo}
+    <div class="acts"><button value="n">Fechar</button>
+      ${okTexto?`<button value="s" class="btn-accent">${okTexto}</button>`:""}</div></form>`;
+  document.body.appendChild(el); el.showModal(); return el;
+}
+$("#btExportar").addEventListener("click",()=>{
+  const texto=JSON.stringify(S);
+  const el=folha("Backup dos seus dados",
+    `<div class="hint">Guarde este texto onde quiser (e-mail, bloco de notas). Ele restaura tudo em qualquer aparelho.</div>
+     <textarea class="bktxt" id="bk_saida" readonly></textarea>`,"Copiar");
+  const ta=el.querySelector("#bk_saida"); ta.value=texto;
+  el.querySelector('button[value="s"]').addEventListener("click",ev=>{
+    ev.preventDefault();
+    try{ta.select();ta.setSelectionRange(0,texto.length);}catch(e){}
+    const pronto=()=>{toast("Backup copiado");el.close();el.remove()};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(texto).then(pronto).catch(()=>{try{document.execCommand("copy");pronto()}catch(e){toast("Selecione o texto e copie na mão")}});
+    else {try{document.execCommand("copy");pronto()}catch(e){toast("Selecione o texto e copie na mão")}}
+  });
+  el.addEventListener("close",()=>el.remove());
+});
+$("#btImportar").addEventListener("click",()=>{
+  const el=folha("Restaurar backup",
+    `<div class="hint">Cole aqui o texto do backup. Isto substitui os dados que estão no aparelho agora.</div>
+     <textarea class="bktxt" id="bk_entrada" placeholder='{"versao":2,...}'></textarea>`,"Restaurar");
+  el.addEventListener("close",()=>{
+    if(el.returnValue==="s"){
+      try{
+        const d=JSON.parse(el.querySelector("#bk_entrada").value.trim());
+        if(!d||typeof d!=="object"||!d.meses||!d.atual||!d.meses[d.atual])throw 0;
+        S=d; S.versao=2; salvar(); render(); toast("Backup restaurado");
+      }catch(e){toast("Não consegui ler esse backup")}
+    }
+    el.remove();
+  });
+});
+
+/* ---- widget da tela inicial (só existe dentro do app Android) ---- */
+function avisarWidget(t){
+  try{
+    if(typeof AndroidApp==="undefined"||!AndroidApp.resumo)return;
+    AndroidApp.resumo(JSON.stringify({mes:rotuloCurto(S.atual),pago:t.pago,falta:t.falta,
+      total:t.total,sobrou:t.sobrou,temSalario:!!mes().salario}));
+  }catch(e){}
+}
+
+/* Aberto pelo "+" do widget: lança um gasto escolhendo a categoria, ou criando uma. */
+function novoGastoRapido(){
+  if(document.getElementById("rapido"))return;
+  const el=document.createElement("dialog"); el.id="rapido";
+  const ops=mes().grupos.map(g=>`<option value="${g.id}">${esc(g.nome)}</option>`).join("");
+  el.innerHTML=`<form method="dialog" class="sheet glass">
+    <h2 style="margin:0;font-family:var(--fd);font-size:1rem">Novo gasto em ${rotuloCurto(S.atual)}</h2>
+    <div class="field"><label for="q_cat">Categoria</label>
+      <select class="inp" id="q_cat">${ops}<option value="__nova">＋ Criar nova categoria</option></select></div>
+    <div class="field" id="q_novaWrap" hidden><label for="q_nova">Nome da nova categoria</label>
+      <input class="inp" id="q_nova" placeholder="Ex.: Mercado"></div>
+    <div class="field"><label for="q_nome">Descrição</label><input class="inp" id="q_nome" required></div>
+    <div class="field"><label for="q_valor">Valor (R$)</label>
+      <input class="inp" id="q_valor" inputmode="decimal" required placeholder="0,00"></div>
+    <div class="acts"><button value="n" formnovalidate>Cancelar</button>
+      <button value="s" class="btn-accent">Salvar</button></div>
+  </form>`;
+  document.body.appendChild(el);
+  const cat=el.querySelector("#q_cat"), wrap=el.querySelector("#q_novaWrap");
+  if(!mes().grupos.length)cat.value="__nova";
+  wrap.hidden=cat.value!=="__nova";
+  cat.addEventListener("change",()=>{wrap.hidden=cat.value!=="__nova";
+    if(!wrap.hidden)el.querySelector("#q_nova").focus()});
+  el.addEventListener("close",()=>{
+    if(el.returnValue==="s"){
+      let g;
+      if(cat.value==="__nova"){
+        g={id:uid(),nome:el.querySelector("#q_nova").value.trim()||"Nova categoria",itens:[]};
+        mes().grupos.push(g);
+      }else g=mes().grupos.find(x=>x.id===cat.value);
+      if(g){
+        g.itens.push({id:uid(),nome:el.querySelector("#q_nome").value.trim()||"Sem nome",
+          valor:num(el.querySelector("#q_valor").value),cur:null,tot:null,pago:false});
+        salvar();render();
+        toast("Gasto lançado em "+g.nome);
+      }
+    }
+    el.remove();
+  });
+  el.showModal(); el.querySelector("#q_nome").focus();
+}
+window.novoGastoRapido=novoGastoRapido;
+
 render();
 </script>
 </body>

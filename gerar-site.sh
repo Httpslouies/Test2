@@ -1,8 +1,14 @@
 #!/bin/sh
-# Monta a pasta docs/ (o site publicado pelo GitHub Pages) a partir da mesma
-# página que vai dentro do APK, acrescentando o que o iPhone precisa para
-# instalar o app na tela de início: ícone, manifest e service worker.
+# ATENÇÃO: as versões iOS e Android são independentes (veja o CLAUDE.md).
+# Este script SOBRESCREVE a versão iOS (docs/index.html) com a versão Android,
+# jogando fora qualquer ajuste feito só no iOS. Só rode quando quiser mesmo
+# levar uma mudança do Android para o iOS, e passando --forcar.
 set -e
+if [ "$1" != "--forcar" ]; then
+  echo "Isto sobrescreve docs/index.html (versão iOS) com a versão Android."
+  echo "Se é isso mesmo que você quer: ./gerar-site.sh --forcar"
+  exit 1
+fi
 RAIZ="$(dirname "$0")"
 SRC="$RAIZ/android/app/src/main/assets/index.html"
 DEST="$RAIZ/docs/index.html"

@@ -27,14 +27,53 @@ compile de novo.
 
 ## Versão web (iPhone e qualquer navegador)
 
-`docs/` é o site publicado pelo GitHub Pages, montado por `gerar-site.sh` a
-partir do mesmo `index.html` que vai dentro do APK — então as três versões
-(artifact, APK e site) ficam iguais.
+`docs/` é o site publicado pelo GitHub Pages. Ele tem o **seu próprio**
+`index.html`: as versões iOS e Android são independentes e evoluem separadas
+(veja o `CLAUDE.md` na raiz).
 
 ```sh
-./android/gerar-asset.sh <pagina.html>   # atualiza o HTML do app
-./gerar-site.sh                          # copia para docs/ com manifest, ícone e service worker
+./android/gerar-asset.sh <pagina.html>   # atualiza só o HTML dentro do APK
+./gerar-site.sh --forcar                 # sobrescreve a versão iOS com a Android
 ```
+
+O segundo comando existe só para igualar as duas de propósito; ele apaga
+qualquer ajuste feito apenas no iOS, por isso exige `--forcar`.
 
 O site é um PWA: no iPhone, abrir no Safari e usar Compartilhar → Adicionar à
 Tela de Início instala um ícone que abre em tela cheia e funciona sem internet.
+
+## Widget da tela inicial (4x2)
+
+`ContasWidget` mostra quanto já saiu no mês, quanto sobrou, uma barra de
+progresso e um "+" que abre o app direto na tela de novo gasto.
+
+O widget roda fora do WebView, então não enxerga o `localStorage` onde o app
+guarda tudo. A ponte é esta: `MainActivity.Ponte` é exposta à página como
+`AndroidApp`, a página chama `AndroidApp.resumo(...)` ao fim de cada `render()`
+com os números do mês, e isso grava em `SharedPreferences` e manda o widget se
+redesenhar. O widget só lê esse resumo — a fonte da verdade continua sendo o
+`localStorage` do app.
+
+Tocar no "+" abre a `MainActivity` com o extra `novo_gasto`, e ela chama
+`window.novoGastoRapido()` na página assim que o carregamento termina.
+
+## Assinatura
+
+O APK é assinado com uma chave própria do app, guardada **fora** do
+repositório. Sem ela, um APK novo não atualiza o que está instalado: o Android
+recusa com "App não instalado", porque a assinatura mudou.
+
+```sh
+export CONTAS_KEYSTORE=/caminho/para/contas-chave.jks
+export CONTAS_SENHA=...
+cd android && gradle assembleDebug
+```
+
+Sem essas variáveis o build usa a chave de debug da máquina, que muda de
+ambiente para ambiente — serve para testar, não para atualizar o celular.
+
+## Backup
+
+O app guarda tudo só no aparelho. "Fazer backup" copia um texto com todos os
+meses; "Restaurar backup" cola esse texto de volta. É o que salva os dados
+antes de desinstalar ou trocar de celular.
